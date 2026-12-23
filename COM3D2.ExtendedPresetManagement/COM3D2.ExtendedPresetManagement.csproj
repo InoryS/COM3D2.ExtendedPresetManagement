@@ -99,7 +99,11 @@
     <LangVersion>latest</LangVersion>
     <Configurations>COM3D2-Debug;COM3D2-Release;COM3D25_UNITY_2022-Debug;COM3D25_UNITY_2022-Release</Configurations>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>1.6.0</Version>
+    <!-- 版本号唯一来源是 Main.cs 里的 PluginVersion 常量，csproj 和源码里都不再重复写。
+         AssemblyVersion / FileVersion 由 SDK 从下面的 <Version> 推导。
+         The PluginVersion constant in Main.cs is the single source of the version;
+         the SDK derives AssemblyVersion / FileVersion from <Version>. -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/Main.cs')), 'PluginVersion\s*=\s*&quot;([0-9][0-9.]*)&quot;').Groups[1].Value)</Version>
     <RestoreAdditionalProjectSources>
       https://api.nuget.org/v3/index.json;
       https://nuget.bepinex.dev/v3/index.json;
@@ -118,6 +122,12 @@
   <Target Name="CheckGameConfiguration" BeforeTargets="BeforeBuild"
           Condition="'$(Configuration)' != 'COM3D2-Debug' And '$(Configuration)' != 'COM3D2-Release' And '$(Configuration)' != 'COM3D25_UNITY_2022-Debug' And '$(Configuration)' != 'COM3D25_UNITY_2022-Release'">
     <Error Text="未知的构建配置 '$(Configuration)'。请使用 -c COM3D2-Debug / COM3D2-Release / COM3D25_UNITY_2022-Debug / COM3D25_UNITY_2022-Release 之一。"/>
+  </Target>
+
+  <!-- 常量读不出来时给出可读报错，而不是悄悄编出 1.0.0.0
+       Fail loudly when the constant cannot be read instead of silently building 1.0.0.0 -->
+  <Target Name="CheckPluginVersion" BeforeTargets="BeforeBuild" Condition="'$(Version)' == ''">
+    <Error Text="无法从 Main.cs 的 PluginVersion 常量读取版本号，请检查它是否形如 public const string PluginVersion = &quot;1.2.3&quot;。"/>
   </Target>
 
 </Project>

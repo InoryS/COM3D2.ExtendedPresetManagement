@@ -43,6 +43,22 @@ Outputs:
 
 The GitHub Actions workflow (`.github/workflows/auto_build.yml`) builds both configurations and uploads the DLLs as artifacts.
 
+# Release #
+
+The version number lives in one place: the `PluginVersion` constant in `Main.cs`. The csproj derives the
+assembly version from it, and the release workflow refuses to publish if the tag does not match it.
+
+1. Bump `PluginVersion` in `COM3D2.ExtendedPresetManagement/Main.cs` and commit.
+2. Tag and push: `git tag v1.6.0 && git push origin v1.6.0`.
+3. `.github/workflows/release.yml` builds both configurations, packages
+   `COM3D2.ExtendedPresetManagement-COM3D2-<version>.zip` and
+   `COM3D2.ExtendedPresetManagement-COM3D25-<version>.zip` (each containing
+   `BepInEx/plugins/COM3D2.ExtendedPresetManagement.dll` + `README.md`) and creates a GitHub release.
+
+Re-running an existing tag (or an old tag without these files) is possible from the Actions tab via
+`workflow_dispatch`; `regenerate_notes` controls whether the release body is overwritten.
+A hand-written release body can be placed at `.github/release-notes/<tag>.md` and takes precedence over the template.
+
 # Changes in this fork (1.6.0) #
 
 - **Fixed: COM3D2.5 physics breakage (UnitySynchronizationContext replacement)**

@@ -7,15 +7,18 @@ on:
     branches: [ "master", "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.x'
 
@@ -27,6 +30,7 @@ jobs:
         with:
           name: COM3D2.ExtendedPresetManagement-COM3D2
           path: COM3D2.ExtendedPresetManagement/bin/Release/COM3D2/net35/COM3D2.ExtendedPresetManagement.dll
+          if-no-files-found: error
 
       - name: Build COM3D2.5
         run: dotnet build COM3D2.ExtendedPresetManagement/COM3D2.ExtendedPresetManagement.csproj -c COM3D25_UNITY_2022-Release
@@ -36,3 +40,4 @@ jobs:
         with:
           name: COM3D2.ExtendedPresetManagement-COM3D25
           path: COM3D2.ExtendedPresetManagement/bin/Release/COM3D25/net48/COM3D2.ExtendedPresetManagement.dll
+          if-no-files-found: error
