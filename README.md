@@ -59,7 +59,7 @@ Re-running an existing tag (or an old tag without these files) is possible from 
 `workflow_dispatch`; `regenerate_notes` controls whether the release body is overwritten.
 A hand-written release body can be placed at `.github/release-notes/<tag>.md` and takes precedence over the template.
 
-# Changes in this fork (1.6.0) #
+# Changes in this fork (1.6.1) #
 
 - **Fixed: COM3D2.5 physics breakage (UnitySynchronizationContext replacement)**
   The plugin used to keep a static `SaveFileDialog` instance. Mono's WinForms installs
@@ -79,8 +79,14 @@ A hand-written release body can be placed at `.github/release-notes/<tag>.md` an
   versions, and PropMyItem is usually loaded after this plugin. The plugin now resolves
   `COM3D2.PropMyItem.Plugin.PropMyItem` lazily and reads `_isVisible` in an `OnGUI` prefix.
 - **ExternalPreset / ExternalSaveData integration**
-  Now resolved at runtime by type name instead of compile-time references, so the project builds
+  Now resolved at runtime by assembly/type name instead of compile-time references, so the project builds
   with NuGet packages only and keeps working if the Sybaris plugin is missing.
+- **1.6.1: no per-frame type polling**
+  Optional integrations are resolved once at Awake (`Assembly.Load` by name, which lets SybarisLoader
+  resolve the Sybaris managed DLLs) and afterwards only on `AppDomain.AssemblyLoad`, instead of
+  calling `AccessTools.TypeByName` every frame. The old retry loop spammed
+  `AccessTools.TypeByName: Could not find type named ...` warnings and triggered
+  `ReflectionTypeLoadException` logs from scanning every type of every loaded assembly.
 - **Project modernization**
   SDK-style project with dual build matrix (COM3D2 2.x / COM3D2.5), NuGet game libs, GitHub Actions
   workflow; removed the old `.NET 3.5` project, hardcoded assembly paths and the unused

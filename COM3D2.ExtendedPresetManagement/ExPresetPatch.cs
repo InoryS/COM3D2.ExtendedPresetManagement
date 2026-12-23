@@ -10,18 +10,31 @@ namespace ExtendedPresetManagement
 	/// <summary>
 	/// Optional integration with COM3D2.ExternalPreset.Managed (Sybaris plugin). The assembly is
 	/// resolved by name at runtime so this plugin does not need to reference it at compile time.
+	/// It is loaded on demand (SybarisLoader resolves the name) or picked up later through the
+	/// AssemblyLoad event when the game loads it first.
 	/// </summary>
 	internal static class ExPresetPatch
 	{
+		private const string ExPresetTypeName = "CM3D2.ExternalPreset.Managed.ExPreset";
+		private const string ExSaveDataTypeName = "CM3D2.ExternalSaveData.Managed.ExSaveData";
+		private static readonly string[] ExPresetAssemblyNames = { "COM3D2.ExternalPreset.Managed" };
+		private static readonly string[] ExSaveDataAssemblyNames = { "COM3D2.ExternalSaveData.Managed" };
+
 		private static FieldInfo _exsaveNodeNameMapField;
 		private static MethodInfo _tryGetXmlMethod;
 		private static Harmony _harmony;
+		private static bool _listening;
 
 		internal static bool Applied { get; private set; }
 
 		internal static void Initialize(Harmony harmony)
 		{
 			_harmony = harmony;
+			if (!Applied && !_listening)
+			{
+				_listening = true;
+				AppDomain.CurrentDomain.AssemblyLoad += OnAssemblyLoad;
+			}
 		}
 
 		internal static bool TryApply()
@@ -31,35 +44,69 @@ namespace ExtendedPresetManagement
 				return Applied;
 			}
 
-			Type exPresetType = AccessTools.TypeByName("CM3D2.ExternalPreset.Managed.ExPreset");
+			Type exPresetType = TypeLookup.FindType(ExPresetTypeName, ExPresetAssemblyNames);
 			if (exPresetType == null)
 			{
 				return false;
 			}
 
-			_exsaveNodeNameMapField = AccessTools.Field(exPresetType, "exsaveNodeNameMap");
+			return ApplyTo(exPresetType);
+		}
 
-			Type exSaveDataType = AccessTools.TypeByName("CM3D2.ExternalSaveData.Managed.ExSaveData");
-			if (exSaveDataType != null)
+		private static void OnAssemblyLoad(object sender, AssemblyLoadEventArgs args)
+		{
+			if (Applied)
 			{
-				_tryGetXmlMethod = AccessTools.Method(exSaveDataType, "TryGetXml", new[] { typeof(Maid), typeof(string), typeof(XmlNode) });
+				StopListening();
+				return;
 			}
 
-			Patch("FindEXPresetFilePath", nameof(FindEXPresetFilePath));
-			Patch("Delete", nameof(Delete));
-			Patch("PluginsSave", nameof(PluginsSave));
+			Type exPresetType = TypeLookup.FindTypeInAssembly(args.LoadedAssembly, ExPresetTypeName, ExPresetAssemblyNames);
+			if (exPresetType != null)
+			{
+				ApplyTo(exPresetType);
+			}
+		}
+
+		private static bool ApplyTo(Type exPresetType)
+		{
+			if (Applied)
+			{
+				return true;
+			}
+
+			_exsaveNodeNameMapField = AccessTools.Field(exPresetType, "exsaveNodeNameMap");
+			ResolveExSaveData();
+
+			Patch(exPresetType, "FindEXPresetFilePath", nameof(FindEXPresetFilePath));
+			Patch(exPresetType, "Delete", nameof(Delete));
+			Patch(exPresetType, "PluginsSave", nameof(PluginsSave));
 
 			Applied = true;
+			StopListening();
 			Main.BepLogger.LogInfo("ExternalPreset integration applied.");
 			return true;
 		}
 
-		private static void Patch(string methodName, string prefixName)
+		private static void ResolveExSaveData()
+		{
+			if (_tryGetXmlMethod != null)
+			{
+				return;
+			}
+
+			Type exSaveDataType = TypeLookup.FindType(ExSaveDataTypeName, ExSaveDataAssemblyNames);
+			if (exSaveDataType != null)
+			{
+				_tryGetXmlMethod = AccessTools.Method(exSaveDataType, "TryGetXml", new[] { typeof(Maid), typeof(string), typeof(XmlNode) });
+			}
+		}
+
+		private static void Patch(Type exPresetType, string methodName, string prefixName)
 		{
 			try
 			{
-				Type exPresetType = AccessTools.TypeByName("CM3D2.ExternalPreset.Managed.ExPreset");
-				MethodInfo target = exPresetType != null ? AccessTools.Method(exPresetType, methodName) : null;
+				MethodInfo target = AccessTools.Method(exPresetType, methodName);
 				if (target == null)
 				{
 					Main.BepLogger.LogWarning($"ExPreset.{methodName} not found; patch skipped.");
@@ -71,6 +118,15 @@ namespace ExtendedPresetManagement
 			catch (Exception e)
 			{
 				Main.BepLogger.LogError($"Failed to patch ExPreset.{methodName}: {e}");
+			}
+		}
+
+		private static void StopListening()
+		{
+			if (_listening)
+			{
+				_listening = false;
+				AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoad;
 			}
 		}
 
@@ -108,7 +164,9 @@ namespace ExtendedPresetManagement
 			}
 
 			HashSet<string> exsaveNodeNameMap = _exsaveNodeNameMapField != null ? _exsaveNodeNameMapField.GetValue(null) as HashSet<string> : null;
-			if (exsaveNodeNameMap == null || _tryGetXmlMethod == null)
+			ResolveExSaveData();
+			MethodInfo tryGetXml = _tryGetXmlMethod;
+			if (exsaveNodeNameMap == null || tryGetXml == null)
 			{
 				// Missing dependency: let the original implementation run instead of dropping the data.
 				return true;
@@ -121,7 +179,7 @@ namespace ExtendedPresetManagement
 			foreach (string pluginName in exsaveNodeNameMap)
 			{
 				XmlElement node = xml.CreateElement("plugin");
-				if ((bool)_tryGetXmlMethod.Invoke(null, new object[] { __0, pluginName, node }))
+				if ((bool)tryGetXml.Invoke(null, new object[] { __0, pluginName, node }))
 				{
 					rootNode.AppendChild(node);
 					nodeExist = true;

@@ -21,7 +21,7 @@ namespace ExtendedPresetManagement
 	{
 		public const string PluginGuid = "ExtendedPresetManagement";
 		public const string PluginName = "ExtendedPresetManagement";
-		public const string PluginVersion = "1.6.0";
+		public const string PluginVersion = "1.6.1";
 
 		public static Harmony harmony;
 		public static Main @this2;
@@ -154,20 +154,6 @@ namespace ExtendedPresetManagement
 			ExPresetPatch.TryApply();
 
 			BepLogger.LogInfo($"{PluginName} {PluginVersion} loaded.");
-		}
-
-		void Update()
-		{
-			// PropMyItem is often loaded after this plugin; keep retrying until its type is available.
-			if (!PMIPatch.Applied)
-			{
-				PMIPatch.TryApply();
-			}
-
-			if (!ExPresetPatch.Applied)
-			{
-				ExPresetPatch.TryApply();
-			}
 		}
 
 		void OnGUI()
